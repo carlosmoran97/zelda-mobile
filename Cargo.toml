@@ -3,6 +3,7 @@ name = "zelda-mobile"
 version = "0.1.0"
 edition = "2024"
 description = "Native Rust restoration of Zelda Mobile beta 4"
+default-run = "zelda-mobile"
 
 [lib]
 crate-type = ["rlib", "cdylib"]
@@ -15,8 +16,20 @@ hound = "3.5"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
-[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+[target.'cfg(all(not(target_arch = "wasm32"), not(target_os = "horizon")))'.dependencies]
 sdl3 = { version = "0.22.1", features = ["build-from-source-static"] }
+
+[target.'cfg(target_os = "horizon")'.dependencies]
+ctru-rs = { git = "https://github.com/rust3ds/ctru-rs.git" }
+ctru-sys = { git = "https://github.com/rust3ds/ctru-rs.git" }
+
+[features]
+3ds = []
+
+[[bin]]
+name = "zelda-3ds"
+path = "src/bin/zelda-3ds.rs"
+required-features = ["3ds"]
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 wasm-bindgen = "=0.2.130"

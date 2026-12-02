@@ -4,6 +4,7 @@ pub mod assets;
 pub mod engine;
 mod game;
 pub mod graphics;
+pub mod handheld;
 pub mod input;
 pub mod maps;
 pub mod runtime;

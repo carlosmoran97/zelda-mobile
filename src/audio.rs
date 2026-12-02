@@ -1,6 +1,6 @@
 //! Native MIDI synthesis and the original packed WAV effect bank.
 use rustysynth::{MidiFile, MidiFileSequencer, SoundFont, Synthesizer, SynthesizerSettings};
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), not(target_os = "horizon")))]
 use std::sync::mpsc;
 use std::{collections::HashMap, io::Cursor, path::Path, sync::Arc};
 
@@ -182,12 +182,12 @@ impl AudioCore {
     }
 }
 
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), not(target_os = "horizon")))]
 pub struct Mixer {
     pub core: AudioCore,
     pub commands: mpsc::Receiver<AudioCommand>,
 }
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), not(target_os = "horizon")))]
 impl sdl3::audio::AudioCallback<f32> for Mixer {
     fn callback(&mut self, stream: &mut sdl3::audio::AudioStream, additional_amount: i32) {
         while let Ok(command) = self.commands.try_recv() {

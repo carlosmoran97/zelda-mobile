@@ -34,3 +34,12 @@ The client-side interface uses [React](https://react.dev/) (MIT),
 and [Tailwind CSS](https://tailwindcss.com/) (MIT) build the static interface.
 Runtime JavaScript dependency licenses are bundled with the Rust dependency
 licenses and linked from the React credits screen.
+
+The Nintendo 3DS host uses [ctru-rs](https://github.com/rust3ds/ctru-rs) and
+[libctru](https://github.com/devkitPro/libctru) (zlib), with
+[pthread-3ds](https://github.com/rust3ds/pthread-3ds) and
+[shim-3ds](https://github.com/rust3ds/shim-3ds) (MIT/Apache-2.0) for Rust system
+integration. Its music is rendered from the original MIDI files with RustySynth
+and GeneralUser GS, then streamed as PCM. The soundfont itself is not bundled.
+The CIA packaging configuration is adapted from
+[Steveice10/buildtools](https://github.com/Steveice10/buildtools/blob/master/3ds/template.rsf).

@@ -28,6 +28,15 @@ If you are starting from the source code, follow the [build guide](docs/DEVELOPM
 
 ## Controls
 
+### Nintendo 3DS / 2DS
+
+The native 3DS build includes an installable CIA and a Homebrew Launcher 3DSX.
+It uses the D-pad / Circle Pad, A/B, START, and L/R. Press **SELECT** to save;
+hold **SELECT + START** to save and exit. All three save slots persist on the
+SD card in `/3ds/zelda-mobile/saves/`.
+
+See [3DS installation, controls, saves, and build instructions](docs/NINTENDO_3DS.md).
+
 ### Play in a browser
 
 The [web version](https://carlosmoran97.github.io/zelda-mobile/) runs the same

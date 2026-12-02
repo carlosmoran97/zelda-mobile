@@ -24,6 +24,20 @@ impl Game {
     ) -> Result<Self, String> {
         Self::from_runtime(Runtime::with_services(assets, records)?, verbose)
     }
+    /// Set the logical canvas before the game lays out menus and room overlays.
+    pub fn with_viewport(
+        assets: Rc<dyn crate::assets::Assets>,
+        records: Rc<dyn crate::storage::RecordStore>,
+        viewport: (i32, i32),
+        verbose: bool,
+    ) -> Result<Self, String> {
+        if !(1..=4096).contains(&viewport.0) || !(1..=4096).contains(&viewport.1) {
+            return Err("Invalid game viewport".into());
+        }
+        let mut runtime = Runtime::with_services(assets, records)?;
+        runtime.viewport = viewport;
+        Self::from_runtime(runtime, verbose)
+    }
     fn from_runtime(mut r: Runtime, verbose: bool) -> Result<Self, String> {
         r.verbose = verbose;
         let zelda = r.alloc("Zelda", Native::Empty);
@@ -43,7 +57,7 @@ impl Game {
             r.put(canvas, "aG", "Z", V::I(0));
             r.put(canvas, "aH", "I", V::I(0));
         }
-        let screen = Rc::new(RefCell::new(Bitmap::new(240, 320)));
+        let screen = Rc::new(RefCell::new(Bitmap::new(r.viewport.0, r.viewport.1)));
         let graphics = r.alloc(
             "javax/microedition/lcdui/Graphics",
             Native::Graphics(Graphics::new(screen.clone())),

@@ -120,6 +120,7 @@ pub struct Runtime {
     pub threads: Vec<u32>,
     pub commands: Vec<u32>,
     pub display: u32,
+    pub viewport: (i32, i32),
     pub now: u64,
     pub quit: bool,
     pub roots: Vec<u32>,
@@ -160,6 +161,7 @@ impl Runtime {
             threads: Vec::new(),
             commands: Vec::new(),
             display: 0,
+            viewport: (graphics::WIDTH, graphics::HEIGHT),
             now: 0,
             quit: false,
             roots: Vec::new(),
@@ -810,8 +812,8 @@ impl Runtime {
             }
             ("javax/microedition/lcdui/Display", "setCurrent", _) => self.display = a[1].r(),
             ("javax/microedition/lcdui/Canvas", _, _) => match name {
-                "getWidth" => return Ok(V::I(graphics::WIDTH)),
-                "getHeight" => return Ok(V::I(graphics::HEIGHT)),
+                "getWidth" => return Ok(V::I(self.viewport.0)),
+                "getHeight" => return Ok(V::I(self.viewport.1)),
                 "repaint" => self.repaint = true,
                 "serviceRepaints" | "setFullScreenMode" | "setCommandListener" => {}
                 "hasPointerEvents" | "hasPointerMotionEvents" | "isDoubleBuffered" => {
