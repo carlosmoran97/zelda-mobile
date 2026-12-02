@@ -26,6 +26,10 @@ ctru-sys = { git = "https://github.com/rust3ds/ctru-rs.git" }
 [features]
 3ds = []
 
+[[example]]
+name = "gpu_3ds_check"
+required-features = ["3ds"]
+
 [[bin]]
 name = "zelda-3ds"
 path = "src/bin/zelda-3ds.rs"

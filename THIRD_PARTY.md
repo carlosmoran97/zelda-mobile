@@ -41,5 +41,8 @@ The Nintendo 3DS host uses [ctru-rs](https://github.com/rust3ds/ctru-rs) and
 [shim-3ds](https://github.com/rust3ds/shim-3ds) (MIT/Apache-2.0) for Rust system
 integration. Its music is rendered from the original MIDI files with RustySynth
 and GeneralUser GS, then streamed as PCM. The soundfont itself is not bundled.
+Top-screen rendering uses [Citro2D](https://github.com/devkitPro/citro2d) and
+[Citro3D](https://github.com/devkitPro/citro3d), both under the zlib license.
+Their notices are retained in `platform/3ds/licenses/` and packaged with the build.
 The CIA packaging configuration is adapted from
 [Steveice10/buildtools](https://github.com/Steveice10/buildtools/blob/master/3ds/template.rsf).

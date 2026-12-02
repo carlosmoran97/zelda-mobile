@@ -1,6 +1,9 @@
 //! MIDP drawing semantics implemented on native RGBA surfaces.
 use std::{cell::RefCell, collections::HashMap, rc::Rc};
 
+pub mod commands;
+use commands::{DrawCommand, DrawList, Pixels};
+
 pub const WIDTH: i32 = 240;
 pub const HEIGHT: i32 = 320;
 pub type Surface = Rc<RefCell<Bitmap>>;
@@ -9,14 +12,14 @@ pub type Surface = Rc<RefCell<Bitmap>>;
 pub struct Bitmap {
     pub w: i32,
     pub h: i32,
-    pub pixels: Vec<u32>,
+    pub pixels: Pixels,
 }
 impl Bitmap {
     pub fn new(w: i32, h: i32) -> Self {
         Self {
             w,
             h,
-            pixels: vec![0xffffffff; (w * h) as usize],
+            pixels: vec![0xffffffff; (w * h) as usize].into(),
         }
     }
     pub fn load(path: &std::path::Path) -> Result<Self, String> {
@@ -77,6 +80,7 @@ pub struct Graphics {
     pub color: u32,
     pub clip: Rect,
     pub font: u32,
+    recording: Option<DrawList>,
 }
 impl Graphics {
     pub fn new(target: Surface) -> Self {
@@ -95,6 +99,37 @@ impl Graphics {
             color: 0xff000000,
             clip,
             font: 0,
+            recording: None,
+        }
+    }
+    /// Record screen drawing for a hardware renderer. Offscreen Graphics keep
+    /// their software semantics. Seed the retained canvas with its current image.
+    pub fn record(&mut self) -> DrawList {
+        let list = DrawList::default();
+        let source = self.target.borrow().clone();
+        let rect = Rect {
+            x: 0,
+            y: 0,
+            w: source.w,
+            h: source.h,
+        };
+        list.push(DrawCommand::Image {
+            source,
+            region: rect,
+            transform: 0,
+            dest: rect,
+            tint: None,
+        });
+        self.recording = Some(list.clone());
+        list
+    }
+    fn record_fill(&self, rect: Rect) {
+        let rect = self.clip.intersect(rect);
+        if rect.w > 0 && rect.h > 0 {
+            self.recording.as_ref().unwrap().push(DrawCommand::Fill {
+                rect,
+                color: self.color,
+            });
         }
     }
     pub fn reset(&mut self) {
@@ -149,6 +184,10 @@ impl Graphics {
         if q.w <= 0 || q.h <= 0 {
             return;
         }
+        if self.recording.is_some() {
+            self.record_fill(q);
+            return;
+        }
         let mut b = self.target.borrow_mut();
         let bw = b.w as usize;
         for y in q.y..q.y + q.h {
@@ -163,9 +202,17 @@ impl Graphics {
         let dy = -(y1 - y).abs();
         let sy = if y < y1 { 1 } else { -1 };
         let mut err = dx + dy;
-        let mut b = self.target.borrow_mut();
+        let mut b = if self.recording.is_none() {
+            Some(self.target.borrow_mut())
+        } else {
+            None
+        };
         loop {
-            self.pixel(&mut b, x, y, self.color);
+            if let Some(b) = &mut b {
+                self.pixel(b, x, y, self.color);
+            } else {
+                self.record_fill(Rect { x, y, w: 1, h: 1 });
+            }
             if x == x1 && y == y1 {
                 break;
             }
@@ -221,6 +268,21 @@ impl Graphics {
         y: i32,
         anchor: i32,
     ) -> Result<(), String> {
+        self.blit_tinted(src, region, transform, x, y, anchor, None)
+    }
+    fn blit_tinted(
+        &mut self,
+        src: &Surface,
+        region: Rect,
+        transform: i32,
+        x: i32,
+        y: i32,
+        anchor: i32,
+        tint: Option<u32>,
+    ) -> Result<(), String> {
+        if self.recording.is_some() && Rc::ptr_eq(src, &self.target) {
+            return Err("cannot read back a recorded screen".into());
+        }
         let Rect { x: sx, y: sy, w, h } = region;
         if w < 0 || h < 0 {
             return Err("negative source region".into());
@@ -239,9 +301,33 @@ impl Graphics {
                 source.w, source.h
             ));
         }
+        if !(0..8).contains(&transform) {
+            return Err("invalid MIDP transform".into());
+        }
         let (dw, dh) = if transform >= 4 { (h, w) } else { (w, h) };
         let (x, y) = anchor_position(x + self.tx, y + self.ty, dw, dh, anchor);
         let visible = self.clip.intersect(Rect { x, y, w: dw, h: dh });
+        if visible.w == 0 || visible.h == 0 {
+            return Ok(());
+        }
+        if let Some(list) = &self.recording {
+            let region = commands::clipped_source(
+                region,
+                transform,
+                visible.x - x,
+                visible.y - y,
+                visible.w,
+                visible.h,
+            );
+            list.push(DrawCommand::Image {
+                source: source.clone(),
+                region,
+                transform,
+                dest: visible,
+                tint,
+            });
+            return Ok(());
+        }
         let mut dest = self.target.borrow_mut();
         for py in visible.y..visible.y + visible.h {
             for px in visible.x..visible.x + visible.w {
@@ -257,11 +343,12 @@ impl Graphics {
                     7 => (w - 1 - v, h - 1 - u),
                     _ => return Err("invalid MIDP transform".into()),
                 };
+                let pixel = source.pixels[((sy + v) * source.w + sx + u) as usize];
                 self.pixel(
                     &mut dest,
                     px,
                     py,
-                    source.pixels[((sy + v) * source.w + sx + u) as usize],
+                    tint.map_or(pixel, |color| (color & 0xffffff) | (pixel & 0xff000000)),
                 );
             }
         }
@@ -290,8 +377,13 @@ impl Graphics {
             .max()
             .unwrap()
             .min(self.clip.y + self.clip.h - 1);
-        let mut b = self.target.borrow_mut();
+        let mut b = if self.recording.is_none() {
+            Some(self.target.borrow_mut())
+        } else {
+            None
+        };
         for y in y0..=y1 {
+            let mut start = None;
             for x in x0..=x1 {
                 let es = [
                     edge(pts[0], pts[1], x, y),
@@ -299,8 +391,27 @@ impl Graphics {
                     edge(pts[2], pts[0], x, y),
                 ];
                 if es.iter().all(|e| *e >= 0) || es.iter().all(|e| *e <= 0) {
-                    self.pixel(&mut b, x, y, self.color);
+                    if let Some(b) = &mut b {
+                        self.pixel(b, x, y, self.color);
+                    } else {
+                        start.get_or_insert(x);
+                    }
+                } else if let Some(first) = start.take() {
+                    self.record_fill(Rect {
+                        x: first,
+                        y,
+                        w: x - first,
+                        h: 1,
+                    });
                 }
+            }
+            if let Some(first) = start {
+                self.record_fill(Rect {
+                    x: first,
+                    y,
+                    w: x1 + 1 - first,
+                    h: 1,
+                });
             }
         }
     }
@@ -311,8 +422,13 @@ impl Graphics {
             self.fill_rect(x, y, w, h);
             return;
         }
-        let mut b = self.target.borrow_mut();
+        let mut b = if self.recording.is_none() {
+            Some(self.target.borrow_mut())
+        } else {
+            None
+        };
         for yy in 0..h {
+            let mut start = None;
             for xx in 0..w {
                 let dx = if xx < rx {
                     rx - xx
@@ -329,8 +445,27 @@ impl Graphics {
                     0
                 };
                 if (dx * dx * ry * ry + dy * dy * rx * rx) as i64 <= (rx * rx * ry * ry) as i64 {
-                    self.pixel(&mut b, x + xx + self.tx, y + yy + self.ty, self.color);
+                    if let Some(b) = &mut b {
+                        self.pixel(b, x + xx + self.tx, y + yy + self.ty, self.color);
+                    } else {
+                        start.get_or_insert(xx);
+                    }
+                } else if let Some(first) = start.take() {
+                    self.record_fill(Rect {
+                        x: x + first + self.tx,
+                        y: y + yy + self.ty,
+                        w: xx - first,
+                        h: 1,
+                    });
                 }
+            }
+            if let Some(first) = start {
+                self.record_fill(Rect {
+                    x: x + first + self.tx,
+                    y: y + yy + self.ty,
+                    w: w - first,
+                    h: 1,
+                });
             }
         }
     }
@@ -470,6 +605,29 @@ impl Fonts {
             if anchor & 64 != 0 {
                 y -= a.metrics.baseline;
             }
+            if g.recording.is_some() {
+                for c in text.chars() {
+                    let c = if (c as usize) < 256 { c as usize } else { 63 };
+                    let w = a.metrics.widths[c];
+                    g.blit_tinted(
+                        &a.bitmap,
+                        Rect {
+                            x: (c % 16 * 32) as i32,
+                            y: (c / 16 * 32) as i32,
+                            w: w.min(32),
+                            h: height,
+                        },
+                        0,
+                        x,
+                        y,
+                        0,
+                        Some(g.color),
+                    )
+                    .expect("font atlas region");
+                    x += w;
+                }
+                return;
+            }
             let source = a.bitmap.borrow();
             let mut dest = g.target.borrow_mut();
             for c in text.chars() {
@@ -507,18 +665,47 @@ impl Fonts {
             y -= ascent;
         }
         let baseline = y + ascent;
-        let mut b = g.target.borrow_mut();
+        let target = g.target.clone();
+        let mut b = if g.recording.is_none() {
+            Some(target.borrow_mut())
+        } else {
+            None
+        };
         for c in text.chars() {
             let (m, mask) = self
                 .cache
                 .entry((c, size, bold))
                 .or_insert_with(|| font.rasterize(c, size as f32));
+            if g.recording.is_some() && m.width > 0 && m.height > 0 {
+                let glyph = Rc::new(RefCell::new(Bitmap {
+                    w: m.width as i32,
+                    h: m.height as i32,
+                    pixels: mask.iter().map(|&alpha| (alpha as u32) << 24).collect(),
+                }));
+                g.blit_tinted(
+                    &glyph,
+                    Rect {
+                        x: 0,
+                        y: 0,
+                        w: m.width as i32,
+                        h: m.height as i32,
+                    },
+                    0,
+                    x + m.xmin - g.tx,
+                    baseline - m.ymin - m.height as i32 - g.ty,
+                    0,
+                    Some(g.color),
+                )
+                .expect("rasterized glyph region");
+                x += m.advance_width.round() as i32;
+                continue;
+            }
             for yy in 0..m.height {
                 for xx in 0..m.width {
                     let a = mask[yy * m.width + xx] as u32;
                     if a > 0 {
                         g.pixel(
-                            &mut b,
+                            b.as_mut().expect("software glyph target"),
                             x + m.xmin + xx as i32,
                             baseline - m.ymin - m.height as i32 + yy as i32,
                             (g.color & 0x00ffffff) | (a << 24),

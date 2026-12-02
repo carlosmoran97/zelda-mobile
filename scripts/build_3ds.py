@@ -84,6 +84,7 @@ def main():
     shutil.copy2(smdh, dist / "Zelda-Mobile.smdh")
     shutil.copy2(ROOT / "docs/NINTENDO_3DS.md", dist / "README.txt")
     shutil.copy2(ROOT / "THIRD_PARTY.md", dist / "CREDITS.txt")
+    shutil.copytree(ROOT / "platform/3ds/licenses", dist / "Licenses/3ds-gpu", dirs_exist_ok=True)
     shutil.copy2(ROOT / "assets/audio/LICENSE-GeneralUser-GS.txt", dist / "LICENSE-GeneralUser-GS.txt")
     metadata = json.loads(subprocess.check_output([
         "cargo", "metadata", "--format-version", "1", "--locked", "--filter-platform", TARGET,

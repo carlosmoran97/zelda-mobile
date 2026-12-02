@@ -1,10 +1,9 @@
 #[path = "audio.rs"]
 mod audio;
+#[path = "gpu.rs"]
+mod gpu;
 
-use ctru::{
-    prelude::*,
-    services::gfx::{Flush, Screen, Swap},
-};
+use ctru::prelude::*;
 use std::{
     cell::{Cell, RefCell},
     io::Write,
@@ -14,7 +13,7 @@ use std::{
 use zelda_mobile::{
     assets::FileAssets,
     engine::Game,
-    handheld::{GAME_VIEWPORT, ScreenFit, SdRecords, top_frame},
+    handheld::{GAME_VIEWPORT, ScreenFit, SdRecords},
     input::Action,
 };
 
@@ -83,7 +82,7 @@ pub fn main() {
     let mut hid = Hid::new().expect("3DS input");
     let console = Console::new(gfx.bottom_screen.borrow_mut());
     println!("Zelda Mobile beta 4\n\nLoading...");
-    if let Err(error) = run(&gfx, &apt, &mut hid) {
+    if let Err(error) = run(&apt, &mut hid) {
         console.clear();
         println!("Zelda Mobile\n\n{error}\n\nPress START to exit.");
         while apt.main_loop() {
@@ -96,17 +95,19 @@ pub fn main() {
     }
 }
 
-fn run(gfx: &Gfx, apt: &Apt, hid: &mut Hid) -> Result<(), String> {
+fn run(apt: &Apt, hid: &mut Hid) -> Result<(), String> {
     // The default libctru init mounts sdmc; assets are bundled in the CIA.
     let _romfs =
         ctru::services::romfs::RomFS::new().map_err(|e| format!("Open game assets: {e}"))?;
     let records = Rc::new(SdRecords::new("sdmc:/3ds/zelda-mobile/saves".into())?);
-    let game = Game::with_viewport(
+    let mut game = Game::with_viewport(
         Rc::new(FileAssets("romfs:/".into())),
         records.clone(),
         GAME_VIEWPORT,
         false,
     )?;
+    let drawing = game.runtime.with_graphics(game.graphics, |g, _| g.record());
+    let mut gpu = gpu::Gpu::new()?;
     let session = Box::new(Session {
         game: RefCell::new(game),
         records,
@@ -238,19 +239,12 @@ fn run(gfx: &Gfx, apt: &Apt, hid: &mut Hid) -> Result<(), String> {
             std::io::stdout().flush().map_err(|e| e.to_string())?;
             previous_ui = ui;
         }
-        let mut top = gfx.top_screen.borrow_mut();
-        let framebuffer = top.raw_framebuffer();
-        let output = unsafe { std::slice::from_raw_parts_mut(framebuffer.ptr, 400 * 240 * 3) };
-        top_frame(&game.screen.borrow().pixels, output, screen_fit);
-        top.flush_buffers();
         // Console owns the bottom-screen borrow. Flush both screen caches
         // through libctru so console text is also visible in installed titles.
         unsafe {
             ctru_sys::gfxFlushBuffers();
         }
-        top.swap_buffers();
-        drop(top);
-        gfx.wait_for_vblank();
+        gpu.present(&drawing.take(), screen_fit)?;
     }
     let saved = session.save();
     // Unregister before either Session or its audio state is destroyed.
