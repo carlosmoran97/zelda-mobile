@@ -1440,6 +1440,8 @@ pub(in crate::game) fn press_control(
             r.set(canvas, field::canvas::INVENTORY_OPEN, V::I(1_i32))?;
             let canvas_inventory_open_8 = r.get(canvas, field::canvas::INVENTORY_OPEN)?.i();
             super::canvas::set_inventory_open(r, canvas, canvas_inventory_open_8)?;
+            // The menu key also advances to status; load that page's artwork.
+            super::canvas::load_inventory_images(r, canvas)?;
             r.set(canvas, field::canvas::REFRESH_COMMANDS, V::I(1_i32))?;
             return Ok(());
         }
