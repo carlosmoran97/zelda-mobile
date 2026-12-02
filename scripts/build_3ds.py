@@ -74,7 +74,7 @@ def main():
         raise SystemExit(f"ARM executable not found: {elf}")
     smdh = meta / "icon.smdh"
     banner = meta / "banner.bnr"
-    run([args.bannertool, "makesmdh", "-s", "Zelda Mobile", "-l", "Zelda Mobile beta 4 - Rust 3DS port",
+    run([args.bannertool, "makesmdh", "-s", "Zelda beta 4", "-l", "Zelda beta 4",
          "-p", "Gorthwogh / Rust port", "-i", meta / "icon.png", "-o", smdh])
     run([args.bannertool, "makebanner", "-i", meta / "banner.png", "-a", meta / "banner.wav", "-o", banner])
     sdk(["3dsxtool", elf, dist / "Zelda-Mobile.3dsx", f"--smdh={smdh}", f"--romfs={romfs}"])

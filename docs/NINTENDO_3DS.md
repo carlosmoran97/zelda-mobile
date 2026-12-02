@@ -1,7 +1,7 @@
-# Zelda Mobile beta 4 for Nintendo 3DS
+# Zelda beta 4 for Nintendo 3DS
 
 Install `Zelda-Mobile.cia` using FBI on a 3DS or 2DS with custom firmware, then
-launch Zelda Mobile from the HOME Menu. The CIA contains the game assets and
+launch Zelda beta 4 from the HOME Menu. The CIA contains the game assets and
 music; no extra asset folders are needed on the SD card.
 
 Alternatively, put `Zelda-Mobile.3dsx` in `/3ds/zelda-mobile/` on the SD card
